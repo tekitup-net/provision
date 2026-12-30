@@ -235,6 +235,20 @@ class Test(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM assignments").fetchone(), (2,))
         self.assertEqual(sum(path.endswith("/qemu") for _, path, _ in self.s.calls), 2)
 
+    def test_a_vm_that_was_started_before_its_firewall_still_gets_it(self):
+        path = f"/nodes/{settings.NODES[1]}/qemu/1001"
+        self.s.broken = [("PUT", f"{path}/firewall/options")]
+        with self.assertRaises(OSError):
+            self.later(servers.serve, "bob.new@epitech.eu", "debian-13")
+        vm = self.s.vms[1001]
+        self.assertEqual((vm["status"], vm["rules"]), ("stopped", []))
+        vm["status"] = "running"  # a node that restarts starts it: it is made with onboot
+        self.later(servers.serve, "bob.new@epitech.eu", "debian-13")
+        self.assertEqual(self.assigned, {"bob.new@epitech.eu": 1001})
+        self.assertEqual(len(vm["rules"]), len(settings.RULES))
+        self.assertEqual({key: str(vm["options"].get(key)) for key in settings.FIREWALL}, {key: str(value) for key, value in settings.FIREWALL.items()})
+        self.assertTrue(vm["ipset"])
+
     def big_old_vm(self):
         net0 = "virtio=BC:24:11:66:88:B4,bridge=vmbr0,firewall=1,rate=12.5,tag=4020"
         self.s.vms[1000].update(config={"cores": 8, "memory": "16384", "net0": net0, "cicustom": "user=x", "virtio0": "proxmox-storage:1000/d.qcow2,discard=on,iops_rd=2000,mbps_rd=100,size=64G"}, tags="overclock;owner-ada.old", maxdisk=64 * 2**30)
@@ -627,6 +641,17 @@ class Test(unittest.TestCase):
             self.later(servers.delete, "ada.old@epitech.eu", 1000)
         self.assertEqual((self.s.calls, self.reinstalled, self.told), ([], [], []))
 
+    def test_one_person_does_not_use_up_the_day_of_everybody(self):
+        self.add("eve@epitech.eu", "10.40.20.9", 1009)
+        config = {"net0": "virtio=AA:BB,bridge=vmbr0,tag=4020,firewall=1", "virtio0": "s:1009/d.qcow2,size=32G", "memory": "4096", "cores": 2}
+        self.s.vms[1009] = dict(self.s.vms[1000], vmid=1009, name="vps-1009", tags="owner-eve", status="stopped", maxdisk=32 * 2**30, config=config)
+        self.db.executemany("INSERT INTO reinstalls (vmid, kept, state) VALUES (1009, '', 'told')", [()] * settings.MAX_ERASED_ONE)
+        with self.assertRaisesRegex(Refused, "of the owner of VM 1009"):
+            self.later(servers.reinstall, "eve@epitech.eu", "debian-13", 1009)
+        self.assertEqual(self.s.calls, [])
+        self.delete("ada.old@epitech.eu", 1000)
+        self.assertNotIn(1000, self.s.vms)
+
     def test_a_reinstallation_that_waited_counts_on_the_day_it_erases(self):
         ada = "ada.old@epitech.eu"
         self.big_old_vm()
@@ -659,8 +684,32 @@ class Test(unittest.TestCase):
             self.db.execute("UPDATE members SET at = datetime('now', '-2 days')")
             self.assertEqual(ledger.members(self.db, people), set(people))
 
+    def test_a_line_that_cannot_be_read_does_not_stop_the_others(self):
+        answers = {
+            "list": ["one-word", "bob@epitech.eu debian-13 notanumber", "bob@epitech.eu debian-13"],
+            "changes": ["bob@epitech.eu x delete", "bob@epitech.eu 1005 delete"],
+            "students": ["bob@epitech.eu"],
+            "suspended": ["x", "1004"],
+            # The last one: a word that is no state, for somebody who is not in the list.
+            "runners": ["x", "3 bob@epitech.eu asked", "7 stranger@epitech.eu anything", "8 stranger@epitech.eu deleting"],
+            "links": ["1 2", "a b 0"],
+            "wait": ["state"],
+        }
+        served, changed, seized, made, failed = [], [], [], [], []
+        fakes = {
+            servers: {"serve": lambda _, email, *words: served.append(email), "delete": lambda _, *words: changed.append(words)},
+            runners: {"serve": lambda _, *words: made.append(words)},
+            machine: {"seize": lambda vmid, _: seized.append(vmid)},
+            panel: {"ask": lambda order, *words: failed.append(words[0]) if order == "runner-failed" else answers[order]},
+        }
+        for module, names in fakes.items():
+            self.enterContext(mock.patch.multiple(module, **names))
+        self.assertEqual(service.Service(self.db).round([]), ["state"])
+        self.assertEqual((served, changed, seized), (["bob@epitech.eu"], [("bob@epitech.eu", 1005)], [1004]))
+        self.assertEqual((made, failed), ([(3, "bob@epitech.eu", "asked"), (8, "stranger@epitech.eu", "deleting")], [7]))
+
     def test_nothing_the_panel_answers_stops_the_service(self):
-        rounds = iter([["one-word"], KeyboardInterrupt()])
+        rounds = iter([RuntimeError("anything"), KeyboardInterrupt()])
 
         def fake_panel(order, *words):
             answer = next(rounds) if order == "list" else []

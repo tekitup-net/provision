@@ -112,8 +112,10 @@ def finish(guest, place, disk):
     path = proxmox.path_of(guest)
     if guest["status"] != "running":
         grow(path, disk)
-        check_isolation()
-        set_firewall(path, [place.ipv4, place.ipv6])
+    # Also when it runs already: a node that restarted started it, and running does not say that the firewall was set.
+    check_isolation()
+    set_firewall(path, [place.ipv4, place.ipv6])
+    if guest["status"] != "running":
         proxmox.call("POST", f"{path}/status/start")
     proxmox.call("PUT", f"{path}/config", tags=";".join(tag for tag in proxmox.tags_of(guest) if tag != settings.UNFINISHED))
 

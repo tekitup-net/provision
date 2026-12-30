@@ -162,9 +162,15 @@ def ipv6_of(database, a, b):
 # ---- What was erased
 
 
-def check_erased(database, but=0):
-    query = "SELECT COUNT(*) FROM reinstalls WHERE started_at > datetime('now', '-1 day') AND id != ?"
-    if database.execute(query, (but,)).fetchone()[0] >= settings.MAX_ERASED:
+def check_erased(database, vmid, but=0):
+    query = "SELECT vmid FROM reinstalls WHERE started_at > datetime('now', '-1 day') AND id != ?"
+    erased = [row[0] for row in database.execute(query, (but,))]
+    whose = owners(database)
+    # A runner has no owner here: its number is counted alone.
+    same = sum(1 for other in erased if whose.get(other, other) == whose.get(vmid, vmid))
+    if same >= settings.MAX_ERASED_ONE:
+        raise Refused(f"already {settings.MAX_ERASED_ONE} VMs of the owner of VM {vmid} erased in a day")
+    if len(erased) >= settings.MAX_ERASED:
         raise Refused(f"already {settings.MAX_ERASED} VMs erased in a day, look at who asks for it")
 
 

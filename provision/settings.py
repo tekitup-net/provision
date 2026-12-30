@@ -59,6 +59,7 @@ MAX_RUNNERS = 30  # VMs of CI runners at once, for everybody: 4 GB each, and a s
 RUNNER = {"cores": 2, "memory": 4096, "cicustom": f"vendor={STORAGE}:snippets/runner-vendor.yaml", "tags": ["runner"]}
 RUNNER_DISK = 30  # GB
 MAX_ERASED = 20  # VMs a day, reinstalled or deleted, for everybody: a stolen panel must not erase all of them
+MAX_ERASED_ONE = 6  # of these, for the VMs of one person: one person must not use up the day of everybody
 FIREWALL = {"enable": 1, "macfilter": 1, "ipfilter": 1, "ndp": 1, "dhcp": 1, "radv": 0, "policy_in": "DROP", "policy_out": "ACCEPT"}
 # The group of the datacenter that keeps a student away from the others and from our networks,
 # and what it must block. Proxmox starts a VM whose group is missing, so we check it ourselves.

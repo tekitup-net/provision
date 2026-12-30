@@ -85,7 +85,7 @@ def theirs(database, email, vmid):
 def remove(database, email, guest):
     """Erase a VM for good. False: Proxmox still lists it, and the next round looks again."""
     vmid = guest["vmid"]
-    ledger.check_erased(database)
+    ledger.check_erased(database, vmid)
     # Counted with the reinstallations, before: a failure must not hide it.
     ledger.count_deletion(database, vmid)
     logging.info(f"{email}: deleting VM {vmid}")
@@ -158,7 +158,7 @@ def kept_of(database, vmid, guest):
     machine.check_isolation()
     if guest is None:
         raise Refused(f"VM {vmid} does not exist in Proxmox")
-    ledger.check_erased(database)
+    ledger.check_erased(database, vmid)
     config = proxmox.call("GET", f"{proxmox.path_of(guest)}/config")
     if "firewall=1" not in config["net0"].split(","):
         raise Refused(f"the network card of VM {vmid} has no firewall")
@@ -177,7 +177,7 @@ def erase_and_make(database, job, email, who, system, place, guest):
         machine.mark(guest, who, kept["tags"])  # the new one, made by a try that stopped before its tags
     if guest and settings.UNFINISHED not in proxmox.tags_of(guest):
         # Again, and counted today: a reinstallation that waited for the panel must not be saved up for another day.
-        ledger.check_erased(database, job.id)
+        ledger.check_erased(database, place.vmid, job.id)
         ledger.count_reinstall_today(database, job.id)
         logging.info(f"{email}: erasing VM {place.vmid}")
         machine.erase(guest)

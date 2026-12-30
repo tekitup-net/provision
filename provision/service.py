@@ -21,6 +21,16 @@ import settings
 UNREADABLE = (OSError, ValueError, sqlite3.Error, subprocess.TimeoutExpired)
 
 
+def read(lines, least, most, numbers=()):
+    """The lines of an answer of the panel, each as its words. One that cannot be read is left out: the others are still served."""
+    for line in lines:
+        words = line.lower().split()
+        if least <= len(words) <= most and all(words[at].isdecimal() for at in numbers if at < len(words)):
+            yield words
+        else:
+            logging.info(f"a line of the panel cannot be read: {line[:80]!r}")
+
+
 class Service:
     def __init__(self, database, dry_run=False):
         self.database, self.dry_run = database, dry_run
@@ -50,8 +60,8 @@ class Service:
     def round(self, state):
         """Everything the panel asks for now. Then: its new state, once it is no longer the one given, or after 25 s."""
         try:
-            waiting = [line.lower().split() for line in panel.ask("list")]
-            changes = [line.lower().split() for line in panel.ask("changes")]
+            waiting = list(read(panel.ask("list"), 2, 3, [2]))
+            changes = list(read(panel.ask("changes"), 3, 5, [1]))
             asked = None if self.dry_run else [line.strip().lower() for line in panel.ask("students")]
         except UNREADABLE as error:
             logging.info(f"cannot tell who is waiting: {error}")
@@ -68,7 +78,7 @@ class Service:
         return None if self.dry_run else panel.ask("wait", *state)
 
     def suspensions(self):
-        for vmid in panel.ask("suspended"):
+        for (vmid,) in read(panel.ask("suspended"), 1, 1, [0]):
             self.attempt(f"seizure of VM {vmid}", machine.seize, int(vmid), self.dry_run)
 
     def new_servers(self, waiting, members):
@@ -105,14 +115,16 @@ class Service:
                 self.attempt(f"{email}, size of {vmid}", servers.resize, self.database, email, int(vmid), *change)
 
     def runners(self, members):
-        for number, email, what in [] if self.dry_run else [line.lower().split() for line in panel.ask("runners")]:
-            if what == "asked" and email not in members:
+        for number, email, what in [] if self.dry_run else read(panel.ask("runners"), 3, 3, [0]):
+            # Whatever the word: only a deletion is done for somebody who is not in the list.
+            if what != "deleting" and email not in members:
                 self.attempt(f"runner {number}", panel.ask, "runner-failed", int(number), "Your account is not on our list of members.")
             else:
                 self.attempt(f"runner {number}", runners.serve, self.database, int(number), email, what)
 
     def links(self):
-        for name, work, words in links.jobs(self.database, panel.ask("links"), self.dry_run):
+        wanted = [" ".join(words) for words in read(panel.ask("links"), 3, 3, [0, 1])]
+        for name, work, words in links.jobs(self.database, wanted, self.dry_run):
             self.attempt(name, work, *words)
 
 

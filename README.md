@@ -29,6 +29,7 @@ theirs, for their next one: an old address always leads to the same person. The 
 only checks the maximums of `provision/settings.py`, which hold even if the panel is stolen:
 
 - at most 20 VMs erased a day, reinstalled or deleted, for everybody (`MAX_ERASED`);
+- of these, at most 6 for the VMs of one person (`MAX_ERASED_ONE`): one person cannot use up the day of everybody;
 - above 380 GB of memory used on the three nodes, only first VMs are made (`MAX_MEMORY`): two nodes must be able to
   run everything while the third one is updated. The student then reads that there is no room, and asks for less;
 - the size of a VM, the VMs of a person, and all the second VMs (`MAX_SIZE`, `MAX_SERVERS`, `MAX_EXTRA`).
