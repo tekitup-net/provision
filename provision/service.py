@@ -102,7 +102,7 @@ class Service:
                 self.attempt(email, servers.serve, self.database, email, system, self.dry_run)
 
     def changes(self, changes, members):
-        """What the owners ask for the VMs that exist: "email vmid delete", or "email vmid cores MB GB"."""
+        """What the owners ask for the VMs that exist: "email vmid delete", "email vmid rescue on", or "email vmid cores MB GB"."""
         for email, vmid, *change in changes:
             # Somebody who is not in the list changes nothing. An admin who deletes their account does: their VMs go with it.
             if email not in members and change != ["delete", "account"]:
@@ -111,6 +111,8 @@ class Service:
                 logging.info(f"{email}: would change VM {vmid}: {' '.join(change)}")
             elif change[0] == "delete":
                 self.attempt(f"{email}, deletion of {vmid}", servers.delete, self.database, email, int(vmid))
+            elif change[0] == "rescue":
+                self.attempt(f"{email}, rescue of {vmid}", servers.rescue, self.database, email, int(vmid), change[1:] == ["on"])
             else:
                 self.attempt(f"{email}, size of {vmid}", servers.resize, self.database, email, int(vmid), *change)
 

@@ -90,6 +90,7 @@ def remove(database, email, guest):
     ledger.count_deletion(database, vmid)
     logging.info(f"{email}: deleting VM {vmid}")
     machine.erase(guest)
+    ledger.end_rescue(database, vmid)  # the next VM with this number is a new one
     # The list of Proxmox is late: told too early, the panel would give them the VM just deleted.
     for _ in range(15):
         time.sleep(2)
@@ -128,6 +129,33 @@ def resize(database, email, vmid, *size):
     proxmox.call("PUT", f"{path}/config", cores=size["cores"], sockets=1, memory=size["memory"])
     panel.ask("resized", vmid)
     logging.info(f"{email}: VM {vmid} has a new size, {size}")
+
+
+def rescue(database, email, vmid, on):
+    """Start a VM on the rescue system, or on its own disk again. Its disk is never touched. Can be done twice."""
+    _, _, guest = theirs(database, email, vmid)
+    kept = ledger.rescue_of(database, vmid)
+    if on and guest is None:
+        raise Refused(f"VM {vmid} does not exist in Proxmox")
+    if guest and (on or kept is not None):
+        path = proxmox.path_of(guest)
+        if on and kept is None:
+            config = proxmox.call("GET", f"{path}/config")
+            if "ide0" in config:
+                raise Refused(f"VM {vmid} has something in ide0, where the rescue CD goes: it is not changed")
+            # Written before the change: what it had is read once, never from a VM that is already on the rescue system.
+            ledger.start_rescue(database, vmid, {key: config.get(key) for key in settings.RESCUE if key != "ide0"})
+        change = settings.RESCUE
+        if not on:
+            change = {key: value for key, value in kept.items() if value is not None}
+            change["delete"] = ",".join(["ide0", *(key for key, value in kept.items() if value is None)])
+        proxmox.call("PUT", f"{path}/config", **change)
+        # shortcut: a panel that does not answer just after makes the next try restart the VM once more.
+        machine.restart(path)
+        logging.info(f"{email}: VM {vmid} starts on {'the rescue system' if on else 'its own disk'}")
+    if not on:
+        ledger.end_rescue(database, vmid)
+    panel.ask("rescued", vmid, "on" if on else "off")
 
 
 def reinstall(database, email, system, vmid, dry_run=False):
@@ -181,6 +209,7 @@ def erase_and_make(database, job, email, who, system, place, guest):
         ledger.count_reinstall_today(database, job.id)
         logging.info(f"{email}: erasing VM {place.vmid}")
         machine.erase(guest)
+        ledger.end_rescue(database, place.vmid)  # the new VM starts on its own disk
         guest = None
     machine.finish(guest or machine.create(who, system, place, node, **kept, **keys), place, disk)
 

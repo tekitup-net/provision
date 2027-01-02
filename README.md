@@ -40,6 +40,7 @@ maximums: they hold even if the panel is stolen.
 | **A server** | Ubuntu 26.04, Debian 13, AlmaLinux 10 or NixOS 26.11, with the size they want within their quota, and their public SSH keys if they want. |
 | **A reinstall** | The VM is erased and made again with the same number, addresses, network card, size and speed. |
 | **Another size, a deletion** | The number and the addresses of a deleted VM stay theirs, for their next one. |
+| **The rescue mode** | A VM that no longer starts is started from a rescue CD, its disk left as it is, then on its own disk again. See [Proxmox](docs/proxmox.md#the-rescue-system). |
 | **A CI runner** | A VM for one runner alone, for a project on GitHub, GitLab, Forgejo or Gitea. See [CI runners](docs/runners.md). |
 | **A link** | Two members connect their VMs under "Sharing": each VM can open connections to the IPv6 address of the other. All the other VMs stay isolated from them. A VM made by hand is not in `infra.db`: add the two rules by hand. |
 
@@ -73,6 +74,7 @@ The maximums of `provision/settings.py`, whatever the panel asks:
 | `MAX_EXTRA` | 60 | VMs that are not the first one of a person, for everybody |
 | `MAX_LINKS` | 30 | pairs of connected VMs, for everybody |
 | `MAX_RUNNERS` | 30 | VMs of CI runners at once |
+| `MAX_RESCUED` | 10 | VMs on the rescue system at once |
 | `MAX_SEIZED` | 5 | suspended VMs at once, the ones seized by hand included |
 | `MAX_ADDED` | 200 a day | new people in the list of members |
 

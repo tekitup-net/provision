@@ -67,8 +67,10 @@ class Proxmox(BaseHTTPRequestHandler):
             if rest == "status/start":
                 assert vm["options"].get("policy_in") == "DROP" and vm["rules"], "started without its firewall"
                 vm["status"], data = "running", f"UPID:{node}:start:"
-            elif rest == "status/stop":
+            elif rest in ("status/stop", "status/shutdown"):
                 vm["status"], data = "stopped", f"UPID:{node}:stop:"
+            elif rest == "status/current":
+                data = {"status": vm["status"]}
             elif rest == "" and self.command == "DELETE":
                 assert vm["status"] == "stopped", "Proxmox does not erase a running VM"
                 del s.vms[int(vmid)]
@@ -79,6 +81,8 @@ class Proxmox(BaseHTTPRequestHandler):
                 vm["tags"] = q.get("tags", "")
                 vm["name"] = q.get("name", vm["name"])
             elif rest == "config":
+                for key in q.pop("delete", "").split(","):
+                    vm["config"].pop(key, None)
                 vm["config"].update(q)
             elif rest == "firewall/options":
                 vm["options"] = q
@@ -157,7 +161,7 @@ class Test(unittest.TestCase):
             self.reinstalled += words
         elif order == "linked":
             self.linked.append(words)
-        elif order in ("full", "resized", "deleted", "runner-made", "runner-failed", "runner-deleted"):
+        elif order in ("full", "resized", "rescued", "deleted", "runner-made", "runner-failed", "runner-deleted"):
             self.told.append((order, *words))
         else:
             self.assigned[words[1]] = words[0]
@@ -514,6 +518,45 @@ class Test(unittest.TestCase):
         with mock.patch.object(settings, "MAX_MEMORY", 0):
             self.later(servers.resize, ada, 1000, "1", "2048", "32")
         self.assertEqual((config["memory"], config["virtio0"][-9:]), ("2048", "size=130G"))
+
+    def test_a_vm_starts_on_the_rescue_system_and_then_on_its_own_disk_again(self):
+        ada, path = "ada.old@epitech.eu", f"/nodes/{settings.NODES[2]}/qemu/1000"
+        self.big_old_vm()
+        config = self.s.vms[1000]["config"]
+        config.update(boot="order=virtio0")  # and no line for its screen, as the VMs made before this service
+        self.s.vms[1000].update(options={"policy_in": "DROP"}, rules=[{}])  # it has its firewall, and keeps it
+        before = dict(config)
+        with self.assertRaises(Refused):
+            self.later(servers.rescue, "bob.new@epitech.eu", 1000, True)
+        self.s.broken = [("POST", f"{path}/status/start")]
+        with self.assertRaises(OSError):
+            self.later(servers.rescue, ada, 1000, True)
+        self.later(servers.rescue, ada, 1000, True)  # again: what it had is not read from the rescue system
+        self.assertEqual({key: config[key] for key in settings.RESCUE}, settings.RESCUE)
+        self.assertEqual((config["virtio0"], self.s.vms[1000]["status"], self.told), (before["virtio0"], "running", [("rescued", 1000, "on")]))
+        # In this order: the change, a full stop, the start. The second try finds it stopped and only starts it.
+        self.assertEqual([call[1].rsplit("/", 1)[1] for call in self.s.calls], ["config", "shutdown", "start", "config", "start"])
+        self.later(servers.rescue, ada, 1000, False)
+        self.assertEqual((config, self.s.vms[1000]["status"], self.told[1:]), (before, "running", [("rescued", 1000, "off")]))
+        # The words of the panel: "email vmid rescue on", and "off".
+        with mock.patch.object(servers, "rescue") as asked:
+            service.Service(self.db).changes([[ada, "1000", "rescue", "on"], [ada, "1000", "rescue", "off"]], {ada})
+        self.assertEqual([call.args[1:] for call in asked.call_args_list], [(ada, 1000, True), (ada, 1000, False)])
+        # Asked again, or for a VM that never was on it: nothing is changed, and the panel is told.
+        self.s.calls.clear()
+        self.later(servers.rescue, ada, 1000, False)
+        self.assertEqual((self.s.calls, self.told[2:]), ([], [("rescued", 1000, "off")]))
+        # Not on a VM that has something where the CD goes, not too many at once, and never a seized one.
+        config["ide0"] = "local:iso/theirs.iso,media=cdrom"
+        with self.assertRaises(Refused):
+            self.later(servers.rescue, ada, 1000, True)
+        del config["ide0"]
+        with mock.patch.object(settings, "MAX_RESCUED", 0), self.assertRaises(Refused):
+            self.later(servers.rescue, ada, 1000, True)
+        self.s.vms[1000]["tags"] += ";seizure"
+        with self.assertRaises(Refused):
+            self.later(servers.rescue, ada, 1000, True)
+        self.assertEqual((config, self.s.calls), (before, []))
 
     def test_a_deleted_vm_leaves_its_number_and_addresses_to_its_owner(self):
         ada = "ada.old@epitech.eu"

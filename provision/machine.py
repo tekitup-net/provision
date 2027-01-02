@@ -120,6 +120,14 @@ def finish(guest, place, disk):
     proxmox.call("PUT", f"{path}/config", tags=";".join(tag for tag in proxmox.tags_of(guest) if tag != settings.UNFINISHED))
 
 
+def restart(path):
+    """Stop a VM and start it. Only a full stop makes Proxmox use a new screen and a new boot order."""
+    if proxmox.call("GET", f"{path}/status/current")["status"] != "stopped":
+        # Asked before it is forced: a system that is told to stop writes what it has to its disk.
+        proxmox.call("POST", f"{path}/status/shutdown", forceStop=1, timeout=45)
+    proxmox.call("POST", f"{path}/status/start")
+
+
 def erase(guest):
     path = proxmox.path_of(guest)
     # Read now: the list of Proxmox is late, and the panel may have taken a minute to answer since the last check.

@@ -55,6 +55,8 @@ def open_database(path):
     database.execute("CREATE TABLE IF NOT EXISTS links (a INTEGER NOT NULL, b INTEGER NOT NULL, PRIMARY KEY (a, b))")
     # The list of members of the panel, as it was last read. One who is taken out stays here, and counts for its day.
     database.execute("CREATE TABLE IF NOT EXISTS members (email TEXT PRIMARY KEY, at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, active INTEGER NOT NULL DEFAULT 1)")
+    # A VM that runs the rescue system, and what it had in the place of what the rescue changes (null: nothing).
+    database.execute("CREATE TABLE IF NOT EXISTS rescues (vmid INTEGER PRIMARY KEY, kept TEXT NOT NULL)")
     return database
 
 
@@ -199,6 +201,27 @@ def count_reinstall_today(database, number):
 def reinstall_is(database, number, state):
     with database:
         database.execute("UPDATE reinstalls SET state = ? WHERE id = ?", (state, number))
+
+
+# ---- The VMs that run the rescue system
+
+
+def rescue_of(database, vmid):
+    """What this VM had before the rescue system, or None: it is not on it."""
+    row = database.execute("SELECT kept FROM rescues WHERE vmid = ?", (vmid,)).fetchone()
+    return row and json.loads(row[0])
+
+
+def start_rescue(database, vmid, kept):
+    if database.execute("SELECT COUNT(*) FROM rescues").fetchone()[0] >= settings.MAX_RESCUED:
+        raise Refused(f"already {settings.MAX_RESCUED} VMs run the rescue system, look at who asks for it")
+    with database:
+        database.execute("INSERT INTO rescues (vmid, kept) VALUES (?, ?)", (vmid, json.dumps(kept)))
+
+
+def end_rescue(database, vmid):
+    with database:
+        database.execute("DELETE FROM rescues WHERE vmid = ?", (vmid,))
 
 
 # ---- The pairs of VMs that may talk to each other

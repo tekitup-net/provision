@@ -58,6 +58,10 @@ MAX_RUNNERS = 30  # VMs of CI runners at once, for everybody: 4 GB each, and a s
 # A CI runner: no key and no console, nobody signs in. Its first start asks the panel what to run, see runner-vendor.yaml.
 RUNNER = {"cores": 2, "memory": 4096, "cicustom": f"vendor={STORAGE}:snippets/runner-vendor.yaml", "tags": ["runner"]}
 RUNNER_DISK = 30  # GB
+# The rescue system: a CD that the VM starts from, its disk left as it is. See docs/proxmox.md for the file.
+# A screen and not the serial port: the menu of the CD is not written for a serial port.
+RESCUE = {"ide0": f"{STORAGE}:iso/systemrescue.iso,media=cdrom", "boot": "order=ide0", "vga": "std"}
+MAX_RESCUED = 10  # VMs on the rescue system at once: a stolen panel must not restart the VMs of all the students
 MAX_ERASED = 20  # VMs a day, reinstalled or deleted, for everybody: a stolen panel must not erase all of them
 MAX_ERASED_ONE = 6  # of these, for the VMs of one person: one person must not use up the day of everybody
 FIREWALL = {"enable": 1, "macfilter": 1, "ipfilter": 1, "ndp": 1, "dhcp": 1, "radv": 0, "policy_in": "DROP", "policy_out": "ACCEPT"}

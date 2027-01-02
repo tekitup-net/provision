@@ -1,4 +1,4 @@
-# Proxmox: rights, isolation, systems
+# Proxmox: rights, isolation, systems, rescue
 
 ## Rights
 
@@ -26,5 +26,16 @@ is accepted before these rules, so the gateway stays reachable:
 
 The same name goes in `update-images.sh`, in `SYSTEMS` of `provision/settings.py`, and in `SYSTEMS` of the
 panel, <https://github.com/tekitup-net/pve-panel>. Start it once before offering it.
+
+## The rescue system
+
+A member whose VM no longer starts asks for the rescue mode in the panel. The VM then starts from a CD,
+[SystemRescue](https://www.system-rescue.org), with its disk left as it is, and shows a screen in the place of its
+serial port. Back to normal, it has its boot order and its serial port again. Nothing is needed inside the VM.
+
+The CD is one file, `proxmox-storage:iso/systemrescue.iso`. To put it there, or to replace it with a newer one: in
+Proxmox, storage `proxmox-storage`, "ISO Images", "Download from URL", with the address and the SHA-256 that the
+download page of SystemRescue gives, and `systemrescue.iso` as the file name. The storage must have "ISO image" among
+its contents. Try it once on a VM of yours before telling the members.
 
 [Back to the README](../README.md)
